@@ -82,11 +82,12 @@ void ToolBaseNode::make_subscribe_unsubscribe_decisions()
       {
         sub_.reset();
       }
-      // subscription needs creating if it doesn't exist
-      if (!sub_) {
+      // subscription needs creating if it doesn't exist or if the source's QoS profile changed
+      if (!sub_ || (sub_source_->first == *topic_type_ && sub_source_->second != *qos_profile_)) {
         sub_ = this->create_generic_subscription(
           input_topic_, *topic_type_, *qos_profile_,
           std::bind(&ToolBaseNode::process_message, this, std::placeholders::_1));
+        sub_source_ = source_info;
       }
     } else {
       // Lazy and no subscriber doesn't need to subscribe
