@@ -49,6 +49,8 @@ protected:
   rclcpp::TimerBase::SharedPtr discovery_timer_;
   rclcpp::GenericPublisher::SharedPtr pub_;
   rclcpp::GenericSubscription::SharedPtr sub_;
+  /// Topic type and QoS profile `sub_` was created with
+  std::optional<std::pair<std::string, rclcpp::QoS>> sub_source_;
   std::mutex pub_mutex_;
 };
 }  // namespace topic_tools
