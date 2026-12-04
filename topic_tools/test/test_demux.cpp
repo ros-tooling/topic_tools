@@ -48,7 +48,11 @@ public:
     using namespace std::chrono_literals;
 
     auto request = std::make_shared<topic_tools_interfaces::srv::DemuxSelect::Request>();
-    request->topic = get_target_output_topics()[topic_index];
+    if (topic_index < 0) {
+      request->topic = "__none";
+    } else {
+      request->topic = get_target_output_topics()[topic_index];
+    }
 
     while (!srv_client_->wait_for_service(1s)) {
       if (!rclcpp::ok()) {
@@ -95,4 +99,18 @@ TEST_F(DemuxTest, SwitchingTopicsWorks)
   change_topic(1);
   publish_and_check("not dropped");
   ASSERT_EQ(get_received_msgs(1), 1);
+}
+
+TEST_F(DemuxTest, SwitchingToNoneWorks)
+{
+  publish_and_check("not dropped");
+  ASSERT_EQ(get_received_msgs(0), 1);
+
+  change_topic(-1);
+  publish_and_check("dropped");
+  ASSERT_EQ(get_received_msgs(0), 1);
+
+  change_topic(0);
+  publish_and_check("not dropped");
+  ASSERT_EQ(get_received_msgs(0), 2);
 }
