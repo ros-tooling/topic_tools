@@ -126,6 +126,9 @@ ros2 run topic_tools throttle bytes base_scan 1024 1.0
 
 #### Parameters
 
+The `throttle` executable always takes the throttle type from its first command-line argument.
+To set `throttle_type` as a parameter too, load the `topic_tools::ThrottleNode` component instead, as shown for [Mux](#mux).
+
 - `input_topic` (string)
     - the same as if provided as a command line argument
 - `output_topic` (string, default=`<input_topic>_throttle`)
@@ -200,6 +203,44 @@ ros2 run topic_tools mux sel_cmdvel auto_cmdvel joystick_cmdvel
 
 #### Parameters
 
+The `mux` executable takes the topics from its command-line arguments and exits if they are missing,
+so `output_topic` and `input_topics` cannot be set as parameters of `ros2 run topic_tools mux` or of a launch `Node`.
+To set them as parameters, load the `topic_tools::MuxNode` component instead, e.g. from a launch file:
+
+```python
+from launch import LaunchDescription
+from launch_ros.actions import ComposableNodeContainer
+from launch_ros.descriptions import ComposableNode
+
+
+def generate_launch_description():
+    return LaunchDescription([
+        ComposableNodeContainer(
+            name='mux_container',
+            namespace='',
+            package='rclcpp_components',
+            executable='component_container',
+            composable_node_descriptions=[
+                ComposableNode(
+                    package='topic_tools',
+                    plugin='topic_tools::MuxNode',
+                    name='mux',
+                    parameters=[{
+                        'output_topic': 'sel_cmdvel',
+                        'input_topics': ['auto_cmdvel', 'joystick_cmdvel'],
+                    }],
+                ),
+            ],
+        ),
+    ])
+```
+
+or from the command line:
+
+```shell
+ros2 component standalone topic_tools topic_tools::MuxNode -p output_topic:=sel_cmdvel -p "input_topics:=[auto_cmdvel, joystick_cmdvel]"
+```
+
 - `input_topics` (string array)
     - the same as if provided as a command line argument
 - `output_topic` (string, default=`~/selected`)
@@ -232,6 +273,9 @@ ros2 run topic_tools demux cmdvel turtle1_cmdvel turtle2_cmdvel
 ```
 
 #### Parameters
+
+Like `mux`, the `demux` executable takes the topics from its command-line arguments and exits if they are missing.
+To set `input_topic` and `output_topics` as parameters, load the `topic_tools::DemuxNode` component instead, as shown for [Mux](#mux).
 
 - `input_topic` (string, default=`~/input`)
     - the same as if provided as a command line argument
