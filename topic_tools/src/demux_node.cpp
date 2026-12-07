@@ -164,6 +164,12 @@ void DemuxNode::on_demux_select(
   if (request->topic == NONE_TOPIC) {
     RCLCPP_INFO(get_logger(), "demux selected to no input.");
     output_topic_ = NONE_TOPIC;
+    {
+      // process_message() drops messages while there is no publisher. Selecting a topic again
+      // creates a new one.
+      std::scoped_lock lock(pub_mutex_);
+      pub_.reset();
+    }
     response->success = true;
   } else {
     RCLCPP_INFO(get_logger(), "trying to switch demux to %s", request->topic.c_str());
