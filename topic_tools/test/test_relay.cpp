@@ -12,8 +12,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <chrono>
 #include <memory>
 #include <string>
+#include <thread>
 
 #include "gtest/gtest.h"
 #include "rclcpp/rclcpp.hpp"
@@ -41,4 +43,33 @@ TEST_F(TestTopicToolSingleSub, MessagesAreEffectivelyRelayed) {
   }
 
   ASSERT_EQ(get_received_msgs(), published_msgs);
+}
+
+TEST_F(TestTopicToolSingleSub, MessagesAreRelayedAfterTheSourceQosChanges) {
+  using namespace std::chrono_literals;
+
+  restart_publisher(rclcpp::QoS(10).transient_local());
+
+  auto options = rclcpp::NodeOptions{};
+  options.append_parameter_override("input_topic", get_target_input_topic());
+  options.append_parameter_override("output_topic", get_target_output_topic());
+  auto target_node = std::make_shared<topic_tools::RelayNode>(options);
+
+  set_msg_validator([](std_msgs::msg::String::ConstSharedPtr) {});
+  auto publish_until_relayed = [&]() {
+      const int previously_received = get_received_msgs();
+      const auto deadline = std::chrono::steady_clock::now() + 10s;
+      while (get_received_msgs() == previously_received &&
+        std::chrono::steady_clock::now() < deadline)
+      {
+        publish_and_check("hello", target_node);
+        std::this_thread::sleep_for(10ms);
+      }
+      return get_received_msgs() > previously_received;
+    };
+  ASSERT_TRUE(publish_until_relayed());
+
+  // A transient local subscription doesn't match a volatile publisher
+  restart_publisher(rclcpp::QoS(10).durability_volatile());
+  ASSERT_TRUE(publish_until_relayed());
 }

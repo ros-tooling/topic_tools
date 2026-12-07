@@ -99,6 +99,12 @@ public:
     executor_->spin_some();
   }
 
+  void restart_publisher(const rclcpp::QoS & qos)
+  {
+    publisher_.reset();
+    publisher_ = test_node_->create_publisher<std_msgs::msg::String>(target_input_topic_, qos);
+  }
+
   std::string get_target_input_topic()
   {
     return target_input_topic_;

@@ -40,6 +40,11 @@ DropNode::DropNode(const rclcpp::NodeOptions & options)
 
 void DropNode::process_message(std::shared_ptr<const rclcpp::SerializedMessage> msg)
 {
+  std::scoped_lock lock(pub_mutex_);
+  if (!pub_) {
+    return;
+  }
+
   if (count_ >= x_) {
     pub_->publish(*msg);
   }
