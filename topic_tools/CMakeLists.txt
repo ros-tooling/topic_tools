@@ -195,6 +195,11 @@ if(BUILD_TESTING)
     rclcpp::rclcpp
     ${std_msgs_TARGETS}
   )
+
+  find_package(ament_cmake_pytest REQUIRED)
+  ament_add_pytest_test(test_relay_field test/test_relay_field.py
+    APPEND_ENV PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}
+  )
 endif()
 
 install(TARGETS relay_node throttle_node drop_node mux_node demux_node delay_node

@@ -25,7 +25,9 @@ $ ros2 run topic_tools relay_field /chatter /header std_msgs/Header "{stamp: {se
 """  # noqa
 
 import argparse
+import ast
 import copy
+import functools
 import os
 import sys
 
@@ -40,6 +42,17 @@ from ros2topic.api import get_msg_class
 from rosidl_runtime_py import set_message_fields
 from rosidl_runtime_py.utilities import get_message
 import yaml
+
+
+@functools.lru_cache(maxsize=None)
+def _parse_expression(value):
+    """Parse a string as Python and return the tree and whether it reads the input 'm'."""
+    # Like eval(), ignore leading spaces and tabs.
+    try:
+        tree = ast.parse(value.lstrip(' \t' if isinstance(value, str) else b' \t'), mode='eval')
+    except (SyntaxError, ValueError):
+        return None, False
+    return tree, any(isinstance(node, ast.Name) and node.id == 'm' for node in ast.walk(tree))
 
 
 class RelayField(Node):
@@ -72,12 +85,22 @@ class RelayField(Node):
             if type_ is dict:
                 res[k] = self._eval_in_dict_impl(v, globals_, locals_)
             elif (type_ is str) or (type_ is bytes):
-                try:
-                    res[k] = eval(v, globals_, locals_)
-                except NameError:
-                    pass
-                except SyntaxError:
-                    pass
+                tree, reads_input = _parse_expression(v)
+                if reads_input:
+                    try:
+                        res[k] = eval(v, globals_, locals_)
+                    except NameError:
+                        pass
+                    except SyntaxError:
+                        pass
+                elif tree is not None:
+                    # Without 'm', only take Python literals such as numbers, booleans and quoted
+                    # strings. eval() would turn a frame_id such as 'map' or 'copy' into the
+                    # builtin or the module of the same name.
+                    try:
+                        res[k] = ast.literal_eval(tree)
+                    except (ValueError, TypeError, SyntaxError, MemoryError, RecursionError):
+                        pass
         return res
 
     def choose_qos(self, args, topic_name):
