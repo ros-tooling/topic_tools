@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <algorithm>
 #include <deque>
 #include <memory>
 #include <numeric>
@@ -73,6 +74,15 @@ void ThrottleNode::process_message(std::shared_ptr<const rclcpp::SerializedMessa
       last_time_ = now;
     }
   } else if (throttle_type_ == ThrottleType::BYTES) {
+    // After a jump back in time, bytes sent at a later time would stay in the window until the
+    // time passes them again. Count them as sent now, so they leave the window one window later.
+    if (!sent_deque_.empty() && sent_deque_.back().first > now.seconds()) {
+      RCLCPP_WARN(
+        get_logger(), "Detected jump back in time, moving the bytes sent in the window to now.");
+      for (auto & sent : sent_deque_) {
+        sent.first = std::min(sent.first, now.seconds());
+      }
+    }
     while (!sent_deque_.empty() && sent_deque_.front().first < now.seconds() - window_) {
       sent_deque_.pop_front();
     }

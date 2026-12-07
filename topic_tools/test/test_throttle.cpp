@@ -18,6 +18,7 @@
 #include <thread>
 
 #include "gtest/gtest.h"
+#include "rcl/time.h"
 #include "rclcpp/rclcpp.hpp"
 #include "std_msgs/msg/string.hpp"
 
@@ -100,6 +101,58 @@ TEST_F(TestTopicToolSingleSub, MessagesAreEffectivelyThrottledByBandwith) {
   for (std::string msg_content :
     {"not dropped", "not dropped", "dropped", "dropped", "dropped"})
   {
+    set_msg_validator(validator);
+    publish_and_check(msg_content, target_node);
+  }
+  expected_messages += 2;
+
+  ASSERT_EQ(get_received_msgs(), expected_messages);
+}
+
+TEST_F(TestTopicToolSingleSub, BandwidthThrottleRecoversAfterTimeJumpsBack) {
+  auto options = rclcpp::NodeOptions{};
+  options.append_parameter_override("input_topic", get_target_input_topic());
+  options.append_parameter_override("output_topic", get_target_output_topic());
+
+  // Allow 24 bytes per second
+  constexpr int bytes_per_sec = 24;
+  options.append_parameter_override("throttle_type", "bytes");
+  options.append_parameter_override("bytes_per_sec", bytes_per_sec);
+  options.append_parameter_override("window", 1.0f);
+  options.append_parameter_override("use_wall_clock", false);
+  options.append_parameter_override("use_sim_time", true);
+  auto target_node = std::make_shared<topic_tools::ThrottleNode>(options);
+
+  // Set the node's ROS time directly, as a /clock message would
+  auto set_time = [&target_node](double seconds) {
+      return rcl_set_ros_time_override(
+        target_node->get_clock()->get_clock_handle(), RCL_S_TO_NS(seconds));
+    };
+
+  std::function<void(std_msgs::msg::String::ConstSharedPtr)> validator =
+    [](std_msgs::msg::String::ConstSharedPtr msg) {
+      ASSERT_EQ(msg->data, "not dropped");
+    };
+
+  ASSERT_EQ(RCL_RET_OK, set_time(100.0));
+  int expected_messages = 0;
+  for (std::string msg_content : {"not dropped", "not dropped", "dropped"}) {
+    set_msg_validator(validator);
+    publish_and_check(msg_content, target_node);
+  }
+  expected_messages += 2;
+  ASSERT_EQ(get_received_msgs(), expected_messages);
+
+  // Time jumps back, as when a bag played with --loop starts over. The bytes sent at 100 s
+  // still count for one window, but must not keep the throttle closed until the time
+  // passes 100 s again.
+  ASSERT_EQ(RCL_RET_OK, set_time(10.0));
+  set_msg_validator(validator);
+  publish_and_check("dropped", target_node);
+  ASSERT_EQ(get_received_msgs(), expected_messages);
+
+  ASSERT_EQ(RCL_RET_OK, set_time(11.5));
+  for (std::string msg_content : {"not dropped", "not dropped", "dropped"}) {
     set_msg_validator(validator);
     publish_and_check(msg_content, target_node);
   }
