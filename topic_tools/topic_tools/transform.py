@@ -32,9 +32,11 @@ $ ros2 run topic_tools transform /imu --field orientation /norm std_msgs/Float64
 import argparse
 import importlib
 import os
+import signal
 import sys
 
 import rclpy
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import QoSDurabilityPolicy
 from rclpy.qos import QoSPresetProfiles
@@ -234,16 +236,15 @@ def main(argv=sys.argv[1:]):
              "'ros2 run topic_tools transform /imu --field orientatin.x'",
     )
     args = parser.parse_args(remove_ros_args(args=argv))
-    rclpy.init(args=argv)
-
-    node = Transform(args)
     try:
-        rclpy.spin(node)
-    except KeyboardInterrupt:
+        rclpy.init(args=argv)
+        try:
+            rclpy.spin(Transform(args))
+        finally:
+            # The SIGINT handler of rclpy may have shut down the context already.
+            rclpy.try_shutdown()
+    except (KeyboardInterrupt, ExternalShutdownException):
+        # On Ctrl+C, ros2 launch forwards a second SIGINT after the one from the terminal.
+        # Ignore it, so that it cannot interrupt the rest of the shutdown with a traceback.
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
         print('transform stopped cleanly')
-    except BaseException:
-        print('exception in transform:', file=sys.stderr)
-        raise
-    finally:
-        node.destroy_node()
-        rclpy.shutdown()
